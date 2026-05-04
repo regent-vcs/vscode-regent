@@ -260,7 +260,7 @@ export class ConversationPanel {
   /**
    * Render a single message
    */
-  private renderMessage(msg: Message, index: number): string {
+  private renderMessage(msg: Message, _index: number): string {
     const role = msg.role || 'system';
     const roleClass = role === 'user' ? 'user' : 'assistant';
 

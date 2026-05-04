@@ -5,7 +5,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { RegentStore } from '../regent/store';
-import { BlameMap, Step } from '../regent/types';
+import { Step } from '../regent/types';
 import { timeAgo, shortHash } from '../util/formatting';
 
 export class BlameDecorator {

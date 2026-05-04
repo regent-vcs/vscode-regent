@@ -34,13 +34,50 @@ One-click access to the full transcript that led to any change.
 
 ### Prerequisites
 1. **Install the re_gent CLI**: Follow instructions at [github.com/regent-vcs/regent](https://github.com/regent-vcs/regent)
-2. **Initialize a re_gent repository**:
+   ```bash
+   # Using Homebrew (macOS/Linux)
+   brew install regent-vcs/tap/regent
+   
+   # Or build from source
+   git clone https://github.com/regent-vcs/regent
+   cd regent
+   go build -o rgt ./cmd/rgt
+   ```
+
+2. **Initialize a re_gent repository** in your project:
    ```bash
    cd your-project
    rgt init
+   
+   # Configure Claude Code hook (automatic tracking)
+   # This modifies .claude/settings.json
    ```
 
+3. **Make some changes with Claude Code** so there's data to display:
+   - The hook will automatically capture each tool call as a Step
+   - After a few edits, run `rgt log` to verify steps are being captured
+
 ### Install Extension
+
+#### From Source (Development)
+1. Clone this repository:
+   ```bash
+   git clone https://github.com/regent-vcs/vscode-regent
+   cd vscode-regent
+   npm install
+   npm run compile
+   ```
+
+2. Open in VS Code and press `F5` to launch Extension Development Host
+
+3. Open a workspace with a `.regent/` directory
+
+#### From VSIX (Coming Soon)
+1. Download the latest `.vsix` from [Releases](https://github.com/regent-vcs/vscode-regent/releases)
+2. In VS Code: `Extensions > ... > Install from VSIX...`
+3. Open a workspace with `.regent/` directory
+
+#### From Marketplace (Coming Soon)
 1. Search for "re_gent Blame" in VS Code Extensions
 2. Click Install
 3. Open a workspace with `.regent/` directory

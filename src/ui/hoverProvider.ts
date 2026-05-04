@@ -19,7 +19,7 @@ export class BlameHoverProvider implements vscode.HoverProvider {
   async provideHover(
     document: vscode.TextDocument,
     position: vscode.Position,
-    token: vscode.CancellationToken
+    _token: vscode.CancellationToken
   ): Promise<vscode.Hover | undefined> {
     try {
       // Get workspace-relative path
