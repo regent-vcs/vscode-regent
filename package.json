@@ -1,0 +1,104 @@
+{
+  "name": "vscode-regent",
+  "displayName": "re_gent Blame",
+  "description": "Git-style blame for AI agent activity - see which prompt wrote each line",
+  "version": "0.1.0",
+  "publisher": "regent-vcs",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/regent-vcs/vscode-regent"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Visualization"
+  ],
+  "keywords": [
+    "regent",
+    "blame",
+    "ai",
+    "agent",
+    "provenance",
+    "version-control"
+  ],
+  "activationEvents": [
+    "workspaceContains:.regent"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "regent.showStep",
+        "title": "re_gent: Show Step Details"
+      },
+      {
+        "command": "regent.showContext",
+        "title": "re_gent: Show Conversation Context"
+      },
+      {
+        "command": "regent.refreshBlame",
+        "title": "re_gent: Refresh Blame"
+      }
+    ],
+    "views": {
+      "scm": [
+        {
+          "id": "regentTimeline",
+          "name": "re_gent Timeline"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "re_gent",
+      "properties": {
+        "regent.enableInlineBlame": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show inline blame annotations in the editor"
+        },
+        "regent.blamePosition": {
+          "type": "string",
+          "enum": [
+            "gutter",
+            "inline"
+          ],
+          "default": "inline",
+          "description": "Position of blame annotations"
+        },
+        "regent.sessionId": {
+          "type": "string",
+          "default": "",
+          "description": "Session ID to show blame for (empty = most recent)"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile",
+    "test": "node ./out/test/runTest.js",
+    "lint": "eslint src --ext ts",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/sql.js": "^1.4.11",
+    "@types/vscode": "^1.80.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "@vscode/test-electron": "^2.3.0",
+    "@vscode/vsce": "^2.19.0",
+    "eslint": "^8.45.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.1.0"
+  },
+  "dependencies": {
+    "sql.js": "^1.10.3"
+  }
+}
