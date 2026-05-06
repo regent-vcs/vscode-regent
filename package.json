@@ -4,6 +4,7 @@
   "description": "Git-style blame for AI agent activity - see which prompt wrote each line",
   "version": "0.1.0",
   "publisher": "regent-vcs",
+  "icon": "assets/icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -25,6 +26,7 @@
     "version-control"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "workspaceContains:.regent"
   ],
   "main": "./out/extension.js",
@@ -32,15 +34,25 @@
     "commands": [
       {
         "command": "regent.showStep",
-        "title": "re_gent: Show Step Details"
+        "title": "re_gent: Show Step Details",
+        "icon": "assets/icon.svg"
       },
       {
         "command": "regent.showContext",
-        "title": "re_gent: Show Conversation Context"
+        "title": "re_gent: Show Conversation Context",
+        "icon": "assets/icon.svg"
       },
       {
         "command": "regent.refreshBlame",
-        "title": "re_gent: Refresh Blame"
+        "title": "re_gent: Refresh Blame",
+        "icon": "assets/icon.svg"
+      }
+    ],
+    "productIconThemes": [
+      {
+        "id": "regent",
+        "label": "re_gent",
+        "path": "./assets/regent-icons.json"
       }
     ],
     "views": {
@@ -99,6 +111,7 @@
     "typescript": "^5.1.0"
   },
   "dependencies": {
+    "@noble/hashes": "^2.2.0",
     "sql.js": "^1.10.3"
   }
 }

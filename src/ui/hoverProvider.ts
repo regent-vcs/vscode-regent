@@ -91,6 +91,14 @@ export class BlameHoverProvider implements vscode.HoverProvider {
       markdown.appendMarkdown(`**Tool Use ID**: \`${step.cause.tool_use_id}\`\n\n`);
     }
 
+    // User prompt (if available)
+    const messages = await this.store.getMessagesForStep(stepHash);
+    const userMessage = messages.find(msg => msg.message_type === 'user');
+    if (userMessage?.content_text) {
+      markdown.appendMarkdown(`**User Prompt**:\n`);
+      markdown.appendMarkdown(`> ${userMessage.content_text}\n\n`);
+    }
+
     // Tool arguments (if available)
     if (step.cause.args_blob) {
       try {

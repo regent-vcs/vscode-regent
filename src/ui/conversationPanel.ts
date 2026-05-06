@@ -62,14 +62,19 @@ export class ConversationPanel {
       // Read step
       const step = await this.store.readStep(stepHash);
 
-      // Reconstruct transcript
-      let messages: Message[] = [];
-      if (step.transcript) {
-        messages = await this.store.reconstructTranscript(step.transcript);
-      }
+      // Get full session transcript
+      const dbMessages = await this.store.getMessagesForSession(step.session_id);
+
+      // Convert DBMessage to Message format for rendering
+      const messages: Message[] = dbMessages.map(msg => ({
+        type: msg.message_type === 'tool_call' ? 'tool_use' : msg.message_type === 'tool_result' ? 'tool_result' : 'text',
+        role: msg.message_type === 'user' ? 'user' : msg.message_type === 'assistant' ? 'assistant' : 'system',
+        content: msg.content_text || msg.tool_output || '',
+        name: msg.tool_name,
+      }));
 
       // Render
-      this.panel.webview.html = this.getHtml(stepHash, step, messages);
+      this.panel.webview.html = await this.getHtml(stepHash, step, messages);
     } catch (error) {
       this.panel.webview.html = this.getErrorHtml(String(error));
     }
@@ -139,7 +144,10 @@ export class ConversationPanel {
   /**
    * Get main HTML content
    */
-  private getHtml(stepHash: string, step: Step, messages: Message[]): string {
+  private async getHtml(stepHash: string, step: Step, messages: Message[]): Promise<string> {
+    // Get the user prompt for this step
+    const userPrompt = await this.store.getUserPromptForStep(stepHash);
+
     const messagesHtml = messages.map((msg, index) => this.renderMessage(msg, index)).join('\n');
 
     return `
@@ -164,9 +172,28 @@ export class ConversationPanel {
             border-bottom: 1px solid var(--vscode-panel-border);
           }
           .header h1 {
-            margin: 0 0 10px 0;
+            margin: 0 0 15px 0;
             font-size: 18px;
             font-weight: 600;
+          }
+          .step-details {
+            background: var(--vscode-textCodeBlock-background);
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+          }
+          .step-details .label {
+            font-weight: 600;
+            color: var(--vscode-descriptionForeground);
+            margin-bottom: 5px;
+          }
+          .step-details .value {
+            margin-bottom: 10px;
+          }
+          .step-details .prompt {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            line-height: 1.5;
           }
           .header .meta {
             color: var(--vscode-descriptionForeground);
@@ -180,6 +207,12 @@ export class ConversationPanel {
           }
           .messages {
             padding: 20px;
+          }
+          .messages-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            color: var(--vscode-foreground);
           }
           .message {
             margin-bottom: 20px;
@@ -242,14 +275,28 @@ export class ConversationPanel {
       </head>
       <body>
         <div class="header">
-          <h1>re_gent Conversation Context</h1>
+          <h1>re_gent Step Details</h1>
+
+          <div class="step-details">
+            <div class="label">Original Prompt:</div>
+            <div class="value prompt">${userPrompt ? this.escapeHtml(userPrompt) : '<em>Direct edit (no prompt)</em>'}</div>
+
+            <div class="label">Tool Chain:</div>
+            <div class="value"><code>${step.cause.tool_name}</code></div>
+
+            <div class="label">Session:</div>
+            <div class="value"><code>${shortHash(step.session_id)}</code></div>
+
+            <div class="label">Step:</div>
+            <div class="value"><code>${shortHash(stepHash)}</code></div>
+          </div>
+
           <div class="meta">
-            <strong>Step:</strong> <code>${shortHash(stepHash)}</code> •
-            <strong>Tool:</strong> ${step.cause.tool_name} •
             <strong>Time:</strong> ${formatTimestamp(step.ts)}
           </div>
         </div>
         <div class="messages">
+          <div class="messages-title">Full Session Transcript</div>
           ${messages.length > 0 ? messagesHtml : '<div class="empty">No conversation messages found.</div>'}
         </div>
       </body>

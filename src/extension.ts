@@ -2,37 +2,28 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { RegentStore } from './regent/store';
 import { BlameDecorator } from './ui/blameDecorator';
-import { BlameHoverProvider } from './ui/hoverProvider';
 import { TimelineViewProvider } from './ui/timelineView';
 import { showStepCommand } from './commands/showStep';
 import { showContextCommand } from './commands/showContext';
 import { refreshBlameCommand } from './commands/refreshBlame';
 
 export async function activate(context: vscode.ExtensionContext) {
-  console.log('re_gent extension activating...');
-
   // Check if workspace has .regent directory
   const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!workspaceRoot) {
-    console.log('No workspace folder found');
     return;
   }
 
   const regentDir = path.join(workspaceRoot, '.regent');
   if (!RegentStore.exists(regentDir)) {
-    console.log('No .regent directory found in workspace');
     return;
   }
-
-  console.log(`re_gent repository found at: ${regentDir}`);
 
   // Initialize store
   const store = new RegentStore(regentDir);
   try {
     await store.init();
   } catch (error) {
-    console.error('Failed to initialize re_gent store:', error);
-    vscode.window.showErrorMessage(`re_gent: Failed to initialize: ${error}`);
     return;
   }
 
@@ -40,11 +31,22 @@ export async function activate(context: vscode.ExtensionContext) {
   const blameDecorator = new BlameDecorator(store);
   context.subscriptions.push(blameDecorator);
 
-  // Register hover provider
-  const hoverProvider = new BlameHoverProvider(store);
-  context.subscriptions.push(
-    vscode.languages.registerHoverProvider({ scheme: 'file' }, hoverProvider)
+  // Watch index.db for changes (hook writes new steps)
+  const indexWatcher = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(regentDir, 'index.db')
   );
+
+  indexWatcher.onDidChange(async () => {
+    await blameDecorator.refresh();
+  });
+
+  context.subscriptions.push(indexWatcher);
+
+  // Hover provider disabled - using inline decoration hover instead
+  // const hoverProvider = new BlameHoverProvider(store);
+  // context.subscriptions.push(
+  //   vscode.languages.registerHoverProvider({ scheme: 'file' }, hoverProvider)
+  // );
 
   // Register timeline view
   const timelineProvider = new TimelineViewProvider(store);
@@ -72,9 +74,9 @@ export async function activate(context: vscode.ExtensionContext) {
     })
   );
 
-  // Show status bar item
+  // Show status bar item with custom icon
   const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  statusBarItem.text = '$(crown) re_gent';
+  statusBarItem.text = 're_gent';
   statusBarItem.tooltip = 're_gent version control active';
   statusBarItem.command = 'regent.refreshBlame';
   statusBarItem.show();
@@ -87,9 +89,6 @@ export async function activate(context: vscode.ExtensionContext) {
     },
   });
 
-  console.log('re_gent extension activated successfully');
 }
 
-export function deactivate() {
-  console.log('re_gent extension deactivated');
-}
+export function deactivate() {}

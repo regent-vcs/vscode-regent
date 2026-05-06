@@ -18,11 +18,11 @@ export class BlameDecorator {
   constructor(store: RegentStore) {
     this.store = store;
 
-    // Create decoration type for inline blame
+    // Create decoration type for inline blame (dim and subtle)
     this.decorationType = vscode.window.createTextEditorDecorationType({
       after: {
-        margin: '0 0 0 2em',
-        color: new vscode.ThemeColor('editorLineNumber.foreground'),
+        margin: '0 0 0 3em',
+        color: new vscode.ThemeColor('editorCodeLens.foreground'),
         fontStyle: 'italic',
       },
     });
@@ -36,6 +36,13 @@ export class BlameDecorator {
 
     this.disposables.push(
       vscode.window.onDidChangeTextEditorVisibleRanges((e) => {
+        this.scheduleUpdate(e.textEditor);
+      })
+    );
+
+    // Listen to cursor position changes (for current-line-only blame)
+    this.disposables.push(
+      vscode.window.onDidChangeTextEditorSelection((e) => {
         this.scheduleUpdate(e.textEditor);
       })
     );
@@ -75,6 +82,11 @@ export class BlameDecorator {
       return;
     }
 
+    // Only process file:// URIs
+    if (editor.document.uri.scheme !== 'file') {
+      return;
+    }
+
     // Check if inline blame is enabled
     const config = vscode.workspace.getConfiguration('regent');
     const enabled = config.get<boolean>('enableInlineBlame', true);
@@ -94,11 +106,9 @@ export class BlameDecorator {
       const normalizedPath = filePath.split(path.sep).join('/');
 
       // Get current session
+      this.currentSessionId = await this.store.getCurrentSession();
       if (!this.currentSessionId) {
-        this.currentSessionId = await this.store.getCurrentSession();
-        if (!this.currentSessionId) {
-          return;
-        }
+        return;
       }
 
       // Get blame for file
@@ -108,78 +118,98 @@ export class BlameDecorator {
         return;
       }
 
-      // Get visible ranges
-      const visibleRanges = editor.visibleRanges;
+      // Only show blame for current line (cursor position)
+      const currentLine = editor.selection.active.line;
       const decorations: vscode.DecorationOptions[] = [];
 
-      // Process only visible lines
-      for (const range of visibleRanges) {
-        for (let lineNum = range.start.line; lineNum <= range.end.line; lineNum++) {
-          if (lineNum >= blameMap.lines.length) {
-            break;
-          }
-
-          const stepHash = blameMap.lines[lineNum];
-          if (!stepHash) {
-            continue;
-          }
-
+      if (currentLine < blameMap.lines.length) {
+        const stepHash = blameMap.lines[currentLine];
+        if (stepHash) {
           try {
             // Read step (from cache if available)
             const step = await this.store.readStep(stepHash);
 
-            // Format decoration text
-            const decorationText = this.formatBlameText(stepHash, step);
+            // Get user prompt for this step
+            const userPrompt = await this.store.getUserPromptForStep(stepHash);
 
-            // Create decoration
+            // Format decoration text (short version)
+            const decorationText = this.formatShortBlame(userPrompt);
+
+            // Create decoration for current line only
             const decoration: vscode.DecorationOptions = {
-              range: new vscode.Range(lineNum, Number.MAX_SAFE_INTEGER, lineNum, Number.MAX_SAFE_INTEGER),
+              range: new vscode.Range(currentLine, Number.MAX_SAFE_INTEGER, currentLine, Number.MAX_SAFE_INTEGER),
               renderOptions: {
                 after: {
                   contentText: decorationText,
                 },
               },
+              hoverMessage: await this.createHoverMessage(stepHash, userPrompt),
             };
 
             decorations.push(decoration);
           } catch (error) {
-            // Step not found - might be pre-blame or intermediate hash
-            const decoration: vscode.DecorationOptions = {
-              range: new vscode.Range(lineNum, Number.MAX_SAFE_INTEGER, lineNum, Number.MAX_SAFE_INTEGER),
-              renderOptions: {
-                after: {
-                  contentText: `${shortHash(stepHash)} • (pre-tracking)`,
-                },
-              },
-            };
-            decorations.push(decoration);
+            // Ignore - step not found
           }
         }
       }
 
       editor.setDecorations(this.decorationType, decorations);
     } catch (error) {
-      // Silently fail - file might not be tracked
-      console.error('Blame decoration error:', error);
+      // Silently fail
     }
   }
 
   /**
-   * Format blame text for display
+   * Format short blame text: show user's prompt or "Human" for direct edits
    */
-  private formatBlameText(stepHash: string, step: Step): string {
-    const shortHashStr = shortHash(stepHash);
-    const toolName = step.cause.tool_name;
-    const timeAgoStr = timeAgo(step.ts);
+  private formatShortBlame(userPrompt: string | null): string {
+    if (userPrompt) {
+      // Show the user's prompt (truncated)
+      const truncated = userPrompt.length > 50
+        ? userPrompt.substring(0, 50).trim() + '...'
+        : userPrompt;
+      return truncated;
+    } else {
+      // No prompt = direct human edit via tool
+      return 'Human';
+    }
+  }
 
-    return `${shortHashStr} • ${toolName} • ${timeAgoStr}`;
+  /**
+   * Create hover message for blame decoration
+   */
+  private async createHoverMessage(stepHash: string, userPrompt: string | null): Promise<vscode.MarkdownString> {
+    const markdown = new vscode.MarkdownString();
+    markdown.isTrusted = true;
+
+    if (userPrompt) {
+      // Show the full user prompt
+      markdown.appendMarkdown(`**User prompt:**\n\n`);
+      markdown.appendText(userPrompt);
+      markdown.appendMarkdown(`\n\n---\n\n`);
+      markdown.appendMarkdown(`[Show Full Conversation](command:regent.showContext?${encodeURIComponent(JSON.stringify(stepHash))}) • `);
+      markdown.appendMarkdown(`[Show Step Details](command:regent.showStep?${encodeURIComponent(JSON.stringify(stepHash))})`);
+    } else {
+      // Direct human edit
+      markdown.appendMarkdown(`**Direct edit** (no agent prompt)\n\n`);
+      markdown.appendMarkdown(`[Show Step Details](command:regent.showStep?${encodeURIComponent(JSON.stringify(stepHash))})`);
+    }
+
+    return markdown;
   }
 
   /**
    * Refresh all decorations
    */
   async refresh(): Promise<void> {
-    this.currentSessionId = null; // Force re-fetch
+    // Reload database from disk
+    this.store.close();
+    await this.store.init();
+
+    // Force re-fetch session
+    this.currentSessionId = null;
+
+    // Update active editor
     if (vscode.window.activeTextEditor) {
       await this.updateDecorations(vscode.window.activeTextEditor);
     }

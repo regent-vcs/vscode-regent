@@ -36,8 +36,8 @@ export interface Tree {
 export interface TreeEntry {
   path: string; // Relative path (e.g., "src/main.go")
   blob: Hash; // Hash of file content
-  blame?: Hash; // Hash of blame map
   mode?: number; // Unix permissions
+  // blame removed - now stored at: .regent/blame/{step_hash}/{path_hash}
 }
 
 export interface BlameMap {
@@ -49,6 +49,22 @@ export interface Transcript {
   new_messages: Hash[]; // Hashes of message blobs added at this step
 }
 
+// Database message from SQLite index
+export interface DBMessage {
+  id: string;
+  session_id: string;
+  step_id?: string;
+  seq_num: number;
+  timestamp: number;
+  message_type: 'user' | 'assistant' | 'tool_call' | 'tool_result';
+  content_text?: string;
+  tool_name?: string;
+  tool_use_id?: string;
+  tool_input?: string;
+  tool_output?: string;
+}
+
+// Transcript message (legacy format from object store)
 export interface Message {
   type: string; // "text", "tool_use", "tool_result"
   role?: string; // "user", "assistant"

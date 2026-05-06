@@ -6,14 +6,14 @@
 
 ## Features
 
-### 🎯 Inline Blame Annotations
+### Inline Blame Annotations
 See which step (tool call) last modified each line, right in your editor:
 
 ```
 a1b2c3d4 • Edit • 5m ago    │  function hello() {
 ```
 
-### 💬 Rich Hover Tooltips
+### Rich Hover Tooltips
 Hover over any line to see:
 - Full step hash
 - Timestamp
@@ -21,13 +21,13 @@ Hover over any line to see:
 - Tool arguments excerpt
 - Link to full conversation context
 
-### 📊 Session Timeline
+### Session Timeline
 Browse your agent's step-by-step history in the sidebar:
 - See all steps in chronological order
 - Click any step to see the diff
 - Filter by session
 
-### 🔍 Conversation Context
+### Conversation Context
 One-click access to the full transcript that led to any change.
 
 ## Installation
@@ -147,4 +147,4 @@ MIT License - see [LICENSE](LICENSE)
 
 ---
 
-**Made with 👑 by the re_gent team**
+**Made by the re_gent team**

@@ -5,6 +5,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as vscode from 'vscode';
 import initSqlJs, { Database as SqlJsDatabase } from 'sql.js';
 import {
   Hash,
@@ -15,6 +16,7 @@ import {
   SessionInfo,
   StepInfo,
   StepFile,
+  DBMessage,
 } from './types';
 import { LRUCache } from '../util/cache';
 
@@ -63,6 +65,14 @@ export class RegentStore {
       this.db.close();
       this.db = null;
     }
+  }
+
+  /**
+   * Reload the database from disk (to pick up changes from hooks)
+   */
+  async reload(): Promise<void> {
+    this.close();
+    await this.init();
   }
 
   /**
@@ -271,7 +281,7 @@ export class RegentStore {
   }
 
   /**
-   * Get blame for a file
+   * Get blame for a file (like CLI - just use session head)
    */
   async getBlameForFile(sessionId: string, filePath: string): Promise<BlameMap | null> {
     // Get session head
@@ -280,20 +290,29 @@ export class RegentStore {
       return null;
     }
 
-    // Read head step
-    const headStep = await this.readStep(headHash);
+    // Read blame from separate storage
+    return await this.readBlameForFile(headHash, filePath);
+  }
 
-    // Read tree
-    const tree = await this.readTree(headStep.tree);
+  /**
+   * Read blame for a specific file at a step (separate storage)
+   */
+  async readBlameForFile(stepHash: Hash, filePath: string): Promise<BlameMap | null> {
+    await this.init();
 
-    // Find file entry
-    const entry = tree.entries.find((e) => e.path === filePath);
-    if (!entry || !entry.blame) {
-      return null;
+    // Generate blame key (matches Go implementation)
+    const crypto = await import('crypto');
+    const pathHash = crypto.createHash('sha256').update(filePath).digest('hex').substring(0, 16);
+
+    const blamePath = path.join(this.regentDir, 'blame', stepHash, pathHash);
+
+    try {
+      const data = await fs.promises.readFile(blamePath, 'utf-8');
+      const blameMap = JSON.parse(data) as BlameMap;
+      return blameMap;
+    } catch (err) {
+      return null; // Blame doesn't exist
     }
-
-    // Read blame map
-    return await this.readBlame(entry.blame);
   }
 
   /**
@@ -322,6 +341,90 @@ export class RegentStore {
     }
 
     return messages;
+  }
+
+  /**
+   * Get messages linked to a step
+   */
+  async getMessagesForStep(stepId: Hash): Promise<DBMessage[]> {
+    await this.init();
+    if (!this.db) {
+      return [];
+    }
+
+    const result = this.db.exec(`
+      SELECT id, session_id, step_id, seq_num, timestamp, message_type,
+             content_text, tool_name, tool_use_id, tool_input, tool_output
+      FROM messages
+      WHERE step_id = ?
+      ORDER BY seq_num ASC
+    `, [stepId]);
+
+    if (result.length === 0) {
+      return [];
+    }
+
+    return result[0].values.map((row: any[]) => ({
+      id: row[0] as string,
+      session_id: row[1] as string,
+      step_id: row[2] as string | undefined,
+      seq_num: row[3] as number,
+      timestamp: row[4] as number,
+      message_type: row[5] as 'user' | 'assistant' | 'tool_call' | 'tool_result',
+      content_text: row[6] as string | undefined,
+      tool_name: row[7] as string | undefined,
+      tool_use_id: row[8] as string | undefined,
+      tool_input: row[9] as string | undefined,
+      tool_output: row[10] as string | undefined,
+    }));
+  }
+
+  /**
+   * Get all messages for a session (full transcript)
+   */
+  async getMessagesForSession(sessionId: string): Promise<DBMessage[]> {
+    await this.init();
+    if (!this.db) {
+      return [];
+    }
+
+    const result = this.db.exec(`
+      SELECT id, session_id, step_id, seq_num, timestamp, message_type,
+             content_text, tool_name, tool_use_id, tool_input, tool_output
+      FROM messages
+      WHERE session_id = ?
+      ORDER BY seq_num ASC
+    `, [sessionId]);
+
+    if (result.length === 0) {
+      return [];
+    }
+
+    return result[0].values.map((row: any[]) => ({
+      id: row[0] as string,
+      session_id: row[1] as string,
+      step_id: row[2] as string | undefined,
+      seq_num: row[3] as number,
+      timestamp: row[4] as number,
+      message_type: row[5] as 'user' | 'assistant' | 'tool_call' | 'tool_result',
+      content_text: row[6] as string | undefined,
+      tool_name: row[7] as string | undefined,
+      tool_use_id: row[8] as string | undefined,
+      tool_input: row[9] as string | undefined,
+      tool_output: row[10] as string | undefined,
+    }));
+  }
+
+  /**
+   * Extract user prompt from step messages
+   * Returns the first user message text, or null if not found
+   */
+  async getUserPromptForStep(stepId: Hash): Promise<string | null> {
+    const messages = await this.getMessagesForStep(stepId);
+
+    // Find the first user message
+    const userMessage = messages.find(msg => msg.message_type === 'user');
+    return userMessage?.content_text || null;
   }
 
   /**
